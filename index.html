@@ -1,0 +1,2416 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Умное расписание — Редактор для ScriptWidget</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1b2640;
+      --border: #283655;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { display: flex; flex-direction: column; }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .brand span { font-size: 12px; color: var(--muted); }
+    .sync-badge {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .sync-badge.ok { border-color: rgba(16,185,129,0.5); color: #34d399; }
+    .sync-badge.warn { border-color: rgba(245,158,11,0.5); color: #fbbf24; }
+
+    .container { max-width: 820px; margin: 0 auto; padding: 14px; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      flex: 0 0 auto;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2, .card h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .subtext { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    @media (max-width: 560px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="password"], input[type="time"], input[type="date"],
+    input[type="number"], input[type="url"], select, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    input[type="color"] {
+      width: 100%;
+      height: 40px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      padding: 3px;
+      cursor: pointer;
+    }
+    textarea { min-height: 110px; font-family: ui-monospace, monospace; font-size: 12px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-ok { background: var(--ok); border-color: var(--ok); color: #052e16; }
+    .btn-warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: #fbbf24; }
+    .btn-danger { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+    .btn-sm { padding: 6px 10px; min-height: 32px; font-size: 12px; border-radius: 8px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .day-pills {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .day-pill {
+      padding: 8px 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+    }
+    .day-pill span { display: block; font-size: 10px; font-weight: 500; opacity: 0.8; margin-top: 2px; }
+    .day-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .lesson-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .lesson-item.cancelled { opacity: 0.65; border-style: dashed; border-color: var(--warn); }
+    .lesson-grid {
+      display: grid;
+      grid-template-columns: 56px 96px 96px 1fr;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .lesson-meta-grid {
+      display: grid;
+      grid-template-columns: 110px 1fr 1fr;
+      gap: 6px;
+    }
+    @media (max-width: 600px) {
+      .lesson-grid { grid-template-columns: 54px 1fr 1fr; }
+      .lesson-grid .subj-wrap { grid-column: 1 / -1; }
+      .lesson-meta-grid { grid-template-columns: 1fr 1fr; }
+      .lesson-meta-grid .note-wrap { grid-column: 1 / -1; }
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(40,54,85,0.5);
+      font-size: 13px;
+    }
+    .switch-row:last-child { border-bottom: none; }
+    .switch-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 10px;
+      max-height: 360px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+    th { background: var(--surface-2); position: sticky; top: 0; z-index: 2; }
+    td input, td select { padding: 5px 6px; font-size: 12px; border-radius: 6px; }
+
+    .widget-preview-shell {
+      border: 1px solid var(--border);
+      padding: 14px;
+      transition: all 0.2s ease;
+      max-width: 380px;
+      margin: 0 auto;
+    }
+    .wp-card {
+      padding: 9px 10px;
+      margin-top: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .wp-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .wp-bar { height: 4px; border-radius: 99px; margin-top: 6px; overflow: hidden; }
+    .wp-bar-fill { height: 100%; width: 64%; }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(19, 28, 49, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      z-index: 30;
+    }
+    .bottom-bar .btn { flex: 1; max-width: 240px; }
+
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 50;
+      display: none;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+      max-width: 92vw;
+      text-align: center;
+    }
+    .override-chip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 10px;
+      margin-top: 6px;
+      font-size: 13px;
+    }
+    .steps li { margin-bottom: 6px; font-size: 13px; color: var(--text); }
+    code {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: #c7d2fe;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>📅 Умное расписание</h1>
+    <span>Редактор + Конвертер для ScriptWidget</span>
+  </div>
+  <div id="syncStatusBadge" class="sync-badge">Локальный черновик</div>
+</header>
+
+<div id="toast" class="toast"></div>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="week">📅 Неделя</button>
+    <button class="tab-btn" data-tab="override">⚡ На 1 день</button>
+    <button class="tab-btn" data-tab="import">📥 PDF / XLSX / Фото</button>
+    <button class="tab-btn" data-tab="design">🎨 Дизайн</button>
+    <button class="tab-btn" data-tab="sync">☁️ Синхронизация</button>
+  </div>
+
+  <!-- ================= TAB 1: БАЗОВАЯ НЕДЕЛЯ ================= -->
+  <section id="tab-week" class="panel active">
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <div style="flex:1; min-width: 180px;">
+          <label for="scheduleTitle">Название расписания (показывается на большом виджете)</label>
+          <input type="text" id="scheduleTitle" placeholder="Например: 10А класс / Группа ИВТ-21" />
+        </div>
+      </div>
+
+      <div class="day-pills" id="weekDayPills"></div>
+
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <h3 id="weekDayHeading" style="margin:0;">Понедельник</h3>
+        <div class="row">
+          <button class="btn btn-sm" id="btnCopyBells">⏱ Скопировать звонки в др. дни</button>
+          <button class="btn btn-sm btn-primary" id="btnAddWeekLesson">+ Урок</button>
+        </div>
+      </div>
+
+      <div id="weekLessonsList"></div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: ТОЛЬКО НА 1 ДЕНЬ (OVERRIDES) ================= -->
+  <section id="tab-override" class="panel">
+    <div class="card">
+      <h2>⚡ Изменить расписание только на 1 день</h2>
+      <p class="subtext">
+        Изменения сохраняются строго для выбранной даты (<code>YYYY-MM-DD</code>). Базовая неделя остаётся нетронутой и вернётся автоматически на следующий день.
+      </p>
+
+      <div class="grid-2" style="margin-bottom: 10px;">
+        <div>
+          <label for="overrideDate">Выберите дату</label>
+          <input type="date" id="overrideDate" />
+        </div>
+        <div>
+          <label>Быстрый выбор</label>
+          <div class="row">
+            <button class="btn btn-sm" id="btnOvToday">Сегодня</button>
+            <button class="btn btn-sm" id="btnOvTomorrow">Завтра</button>
+            <button class="btn btn-sm" id="btnOvAfter">Послезавтра</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="overrideStatusBox" class="card" style="background: var(--bg); margin-bottom: 10px;"></div>
+
+      <div class="row" style="margin-bottom: 10px;">
+        <button class="btn btn-sm btn-primary" id="btnCopyFromBase">📋 Взять уроки из базового дня</button>
+        <button class="btn btn-sm btn-warn" id="btnMakeHoliday">🏖 Сделать выходным</button>
+        <button class="btn btn-sm btn-danger" id="btnClearDateOverride">↩️ Сбросить эту дату</button>
+      </div>
+
+      <div id="overrideEditorArea" style="display:none;">
+        <div class="grid-2" style="margin-bottom: 10px;">
+          <div>
+            <label for="overrideLabel">Метка замены (видна в виджете)</label>
+            <input type="text" id="overrideLabel" placeholder="Например: Замена / Сокращённый день" />
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button class="btn btn-primary" id="btnAddOverrideLesson" style="width:100%;">+ Добавить урок на дату</button>
+          </div>
+        </div>
+        <div id="overrideLessonsList"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+        <h3 style="margin:0;">Активные разовые даты</h3>
+        <button class="btn btn-sm" id="btnPurgeOldOverrides">🧹 Удалить прошедшие</button>
+      </div>
+      <div id="overrideDatesList"></div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 3: ИМПОРТ XLSX / PDF / ФОТО ================= -->
+  <section id="tab-import" class="panel">
+    <div class="card">
+      <h2>1. Таблица Excel / CSV (<code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>)</h2>
+      <p class="subtext">Парсится прямо в браузере через SheetJS (включая объединённые ячейки).</p>
+      <div class="row">
+        <input type="file" id="xlsxFileInput" accept=".xlsx,.xls,.csv" style="flex:1;" />
+      </div>
+      <div id="xlsxSheetWrap" style="display:none; margin-top:8px;">
+        <label for="xlsxSheetSelect">Лист книги</label>
+        <div class="row">
+          <select id="xlsxSheetSelect" style="flex:1;"></select>
+          <button class="btn btn-primary" id="btnParseXlsxSheet">Распознать лист</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. PDF-документ (<code>.pdf</code>)</h2>
+      <p class="subtext">Извлекает таблицу по координатам через PDF.js. Если PDF — скан-картинка без текстового слоя, можно распознать страницу 1 через Vision AI.</p>
+      <div class="row">
+        <input type="file" id="pdfFileInput" accept=".pdf,application/pdf" style="flex:1;" />
+      </div>
+      <div id="pdfTextAreaWrap" style="display:none; margin-top:10px;">
+        <label for="pdfExtractedText">Извлечённый текст (можно подправить перед разбором)</label>
+        <textarea id="pdfExtractedText"></textarea>
+        <div class="row" style="margin-top:8px;">
+          <button class="btn btn-primary" id="btnParsePdfText">🔍 Разобрать локально</button>
+          <button class="btn btn-warn" id="btnParsePdfWithAI">🤖 Разобрать через AI (если сложная таблица)</button>
+          <button class="btn" id="btnRenderPdfForVision" style="display:none;">📷 Распознать 1-ю стр. как фото (AI)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Фото расписания (AI Vision OCR)</h2>
+      <p class="subtext">Сфотографируйте бумажное расписание или выберите скриншот из галереи. Ключ AI хранится только в вашем браузере и не попадает в виджет.</p>
+
+      <div class="grid-2" style="margin-bottom: 8px;">
+        <div>
+          <label for="aiProvider">Провайдер AI</label>
+          <select id="aiProvider">
+            <option value="gemini">Google Gemini (бесплатный ключ AI Studio)</option>
+            <option value="openai">OpenAI-compatible (OpenAI / OpenRouter / Groq)</option>
+          </select>
+        </div>
+        <div>
+          <label for="aiModel">Модель (напр. gemini-3.8-flash или gemini-3.5-flash-lite)</label>
+          <input type="text" id="aiModel" value="gemini-3.8-flash" />
+        </div>
+      </div>
+
+      <div id="aiEndpointWrap" style="display:none; margin-bottom:8px;">
+        <label for="aiBaseUrl">URL эндпоинта Chat Completions</label>
+        <input type="url" id="aiBaseUrl" value="https://api.openai.com/v1/chat/completions" />
+      </div>
+
+      <div class="grid-2" style="margin-bottom: 8px;">
+        <div>
+          <label for="aiApiKey">API-ключ (вводится один раз)</label>
+          <input type="password" id="aiApiKey" placeholder="AIza... или sk-..." />
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <label class="switch-row" style="width:100%; border:none; padding: 6px 0;">
+            <span>Сохранить ключ в браузере</span>
+            <input type="checkbox" id="aiSaveKey" checked />
+          </label>
+        </div>
+      </div>
+
+      <div class="row">
+        <input type="file" id="photoFileInput" accept="image/*" style="flex:1;" />
+        <button class="btn btn-primary" id="btnRunPhotoAI">✨ Распознать фото</button>
+      </div>
+      <div id="photoPreviewWrap" style="display:none; margin-top:10px; text-align:center;">
+        <img id="photoPreviewImg" alt="Предпросмотр фото" style="max-width:100%; max-height:220px; border-radius:10px; border:1px solid var(--border);" />
+      </div>
+    </div>
+
+    <!-- ПРЕДПРОСМОТР И РЕДАКТИРОВАНИЕ РАСПОЗНАННОЙ ТАБЛИЦЫ -->
+    <div id="importPreviewCard" class="card" style="display:none; border-color: var(--accent);">
+      <div class="row" style="justify-content: space-between;">
+        <h2 style="margin:0;">✅ Предпросмотр распознанного расписания</h2>
+        <span id="importCountBadge" class="sync-badge ok">0 уроков</span>
+      </div>
+      <p class="subtext">Проверьте и при необходимости подправьте ячейки перед сохранением в основную неделю.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>День</th>
+              <th>№</th>
+              <th>Начало</th>
+              <th>Конец</th>
+              <th>Предмет</th>
+              <th>Каб.</th>
+              <th>Учитель</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="importPreviewBody"></tbody>
+        </table>
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
+        <button class="btn btn-sm" id="btnAddPreviewRow">+ Строка</button>
+        <div style="flex:1;"></div>
+        <button class="btn btn-danger btn-sm" id="btnCancelImport">Отмена</button>
+        <button class="btn btn-ok" id="btnApplyImport">💾 Применить к основной неделе</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 4: ДИЗАЙН ВИДЖЕТА ================= -->
+  <section id="tab-design" class="panel">
+    <div class="card">
+      <h2>🎨 Внешний вид виджета</h2>
+      <p class="subtext">Эти настройки сохраняются в JSON-файл расписания — виджет на экране Android автоматически перекрасится после синхронизации.</p>
+
+      <div class="grid-2">
+        <div>
+          <label for="cfgTheme">Тема оформления</label>
+          <select id="cfgTheme">
+            <option value="dark">Тёмная (Slate Dark)</option>
+            <option value="amoled">AMOLED Чёрная</option>
+            <option value="light">Светлая</option>
+            <option value="material">Под обои Android (material.*)</option>
+            <option value="ocean">Глубокий океан</option>
+            <option value="forest">Изумрудный лес</option>
+            <option value="sunset">Закат</option>
+            <option value="custom">Своя палитра</option>
+          </select>
+        </div>
+        <div>
+          <label for="cfgAccent">Акцентный цвет</label>
+          <div class="row">
+            <input type="color" id="cfgAccent" style="width:56px;" />
+            <input type="text" id="cfgAccentHex" style="flex:1;" placeholder="#6366F1" />
+          </div>
+        </div>
+      </div>
+
+      <div id="customPaletteBox" style="display:none; margin-top:10px; padding:10px; background:var(--bg); border-radius:10px; border:1px solid var(--border);">
+        <h3 style="margin-bottom:8px;">Своя палитра</h3>
+        <div class="grid-3">
+          <div><label>Фон виджета</label><input type="color" id="cpBg" /></div>
+          <div><label>Карточка урока</label><input type="color" id="cpCard" /></div>
+          <div><label>Текущий урок</label><input type="color" id="cpActiveCard" /></div>
+          <div><label>Основной текст</label><input type="color" id="cpText" /></div>
+          <div><label>Вторичный текст</label><input type="color" id="cpMuted" /></div>
+          <div><label>Рамка / трек</label><input type="color" id="cpBorder" /></div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top: 10px;">
+        <div>
+          <label for="cfgFontSize">Размер шрифтов</label>
+          <select id="cfgFontSize">
+            <option value="compact">Компактный</option>
+            <option value="normal">Обычный</option>
+            <option value="large">Крупный</option>
+          </select>
+        </div>
+        <div>
+          <label for="cfgDensity">Плотность списка</label>
+          <select id="cfgDensity">
+            <option value="detailed">Подробная (с учителем)</option>
+            <option value="compact">Компактная (больше строк)</option>
+          </select>
+        </div>
+        <div>
+          <label for="cfgTimeFormat">Формат времени</label>
+          <select id="cfgTimeFormat">
+            <option value="24h">24 часа (14:30)</option>
+            <option value="12h">12 часов (2:30 PM)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top: 10px;">
+        <label for="cfgCorner">Скругление карточек: <strong id="cfgCornerVal">16</strong> px</label>
+        <input type="range" id="cfgCorner" min="6" max="26" value="16" style="width:100%;" />
+      </div>
+
+      <div style="margin-top: 10px;">
+        <label class="switch-row"><span>Показывать кабинеты</span><input type="checkbox" id="cfgShowRoom" /></label>
+        <label class="switch-row"><span>Показывать преподавателей</span><input type="checkbox" id="cfgShowTeacher" /></label>
+        <label class="switch-row"><span>Прогресс-бар текущего урока</span><input type="checkbox" id="cfgShowProgress" /></label>
+        <label class="switch-row"><span>Показывать перемены (на большом виджете)</span><input type="checkbox" id="cfgShowBreaks" /></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📱 Живой предпросмотр виджета</h2>
+      <div id="widgetLivePreview" class="widget-preview-shell"></div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 5: СИНХРОНИЗАЦИЯ ================= -->
+  <section id="tab-sync" class="panel">
+    <div class="card">
+      <h2>☁️ Бесплатная синхронизация без сервера</h2>
+      <div style="margin-bottom: 10px;">
+        <label for="syncProvider">Способ синхронизации</label>
+        <select id="syncProvider">
+          <option value="gist">GitHub Gist (рекомендуется — бесплатно и надёжно)</option>
+          <option value="jsonbin">JSONBin.io (бесплатный JSON-хостинг)</option>
+        </select>
+      </div>
+
+      <!-- GITHUB GIST -->
+      <div id="syncGistBox">
+        <div class="grid-2" style="margin-bottom: 8px;">
+          <div>
+            <label for="gistId">Gist ID (оставьте пустым для автосоздания)</label>
+            <input type="text" id="gistId" placeholder="Например: a1b2c3d4e5f6..." />
+          </div>
+          <div>
+            <label for="gistFile">Имя файла в Gist</label>
+            <input type="text" id="gistFile" value="schedule.json" />
+          </div>
+        </div>
+        <div style="margin-bottom: 10px;">
+          <label for="gistToken">GitHub Personal Access Token (с правом <code>gist</code>)</label>
+          <input type="password" id="gistToken" placeholder="ghp_... или github_pat_..." />
+        </div>
+        <div class="row" style="margin-bottom: 12px;">
+          <button class="btn btn-primary" id="btnGistPush">☁️ Сохранить в Gist</button>
+          <button class="btn" id="btnGistPull">📥 Загрузить из Gist</button>
+          <button class="btn btn-ok" id="btnGistCreate">✨ Создать новый Gist</button>
+        </div>
+
+        <details style="background:var(--bg); padding:10px; border-radius:10px; border:1px solid var(--border);">
+          <summary style="cursor:pointer; font-weight:600; font-size:13px;">📖 Как получить бесплатный GitHub-токен за 3 шага</summary>
+          <ol class="steps" style="padding-left:18px; margin-top:8px;">
+            <li>Войдите на <code>github.com</code> → откройте <code>github.com/settings/tokens/new</code> (Tokens classic).</li>
+            <li>Введите любое название, выберите срок действия и поставьте галочку ТОЛЬКО на <strong><code>gist</code></strong> → нажмите <em>Generate token</em>.</li>
+            <li>Вставьте токен выше и нажмите <strong>«✨ Создать новый Gist»</strong> — ID заполнится сам! Этот <code>gistId</code> впишите в <code>main.jsx</code> (токен в виджет писать НЕ нужно).</li>
+          </ol>
+        </details>
+      </div>
+
+      <!-- JSONBIN -->
+      <div id="syncJsonBinBox" style="display:none;">
+        <div class="grid-2" style="margin-bottom: 8px;">
+          <div>
+            <label for="jsonBinId">Bin ID (оставьте пустым для создания нового)</label>
+            <input type="text" id="jsonBinId" placeholder="67a8..." />
+          </div>
+          <div>
+            <label for="jsonBinKey">X-Master-Key (из панели JSONBin)</label>
+            <input type="password" id="jsonBinKey" placeholder="$2a$10$..." />
+          </div>
+        </div>
+        <div class="row" style="margin-bottom: 12px;">
+          <button class="btn btn-primary" id="btnBinPush">☁️ Сохранить в JSONBin</button>
+          <button class="btn" id="btnBinPull">📥 Загрузить из JSONBin</button>
+          <button class="btn btn-ok" id="btnBinCreate">✨ Создать новый Bin</button>
+        </div>
+        <details style="background:var(--bg); padding:10px; border-radius:10px; border:1px solid var(--border);">
+          <summary style="cursor:pointer; font-weight:600; font-size:13px;">📖 Как подключить JSONBin.io за 3 шага</summary>
+          <ol class="steps" style="padding-left:18px; margin-top:8px;">
+            <li>Зарегистрируйтесь бесплатно на <code>jsonbin.io</code>.</li>
+            <li>Откройте раздел <strong>API Keys</strong> и скопируйте <code>X-Master-Key</code>.</li>
+            <li>Вставьте ключ выше, нажмите <strong>«Создать новый Bin»</strong> — полученный <code>Bin ID</code> впишите в <code>main.jsx</code>.</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+
+    <!-- ГЕНЕРАТОР КОНФИГА ДЛЯ main.jsx -->
+    <div class="card">
+      <h2>🧩 Готовый конфиг для вставки в <code>main.jsx</code></h2>
+      <p class="subtext">Скопируйте этот блок в начало <code>main.jsx</code> вместо пустого <code>SYNC_CONFIG</code>.</p>
+      <textarea id="generatedSyncSnippet" readonly style="min-height:130px;"></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn btn-sm btn-primary" id="btnCopySyncSnippet">📋 Скопировать SYNC_CONFIG</button>
+      </div>
+    </div>
+
+    <!-- ЗАПАСНОЙ ВАРИАНТ: JSON ВРУЧНУЮ -->
+    <div class="card">
+      <h2>📦 Запасной вариант: JSON вручную / Файл</h2>
+      <p class="subtext">Работает полностью офлайн: можно скопировать JSON, скачать файл или вставить готовый JSON для восстановления.</p>
+      <div class="row" style="margin-bottom:8px;">
+        <button class="btn btn-sm" id="btnCopyFullJson">📋 Копировать JSON</button>
+        <button class="btn btn-sm" id="btnDownloadJson">⬇️ Скачать schedule.json</button>
+        <button class="btn btn-sm btn-warn" id="btnImportRawJson">📥 Загрузить JSON из поля ниже</button>
+        <button class="btn btn-sm btn-danger" id="btnResetDemo">🔄 Сброс к шаблону</button>
+      </div>
+      <textarea id="rawJsonBox"></textarea>
+    </div>
+  </section>
+</div>
+
+<!-- НИЖНЯЯ ЗАКРЕПЛЁННАЯ ПАНЕЛЬ -->
+<div class="bottom-bar">
+  <button class="btn" id="btnQuickCopyJson">📋 Копировать JSON</button>
+  <button class="btn btn-primary" id="btnQuickCloudSave">☁️ Отправить в виджет</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  const STORAGE_DRAFT_KEY = "sw_sched_editor_draft_v1";
+  const STORAGE_CREDS_KEY = "sw_sched_editor_creds_v1";
+
+  const WEEKDAYS = [
+    { dow: "1", short: "Пн", full: "Понедельник" },
+    { dow: "2", short: "Вт", full: "Вторник" },
+    { dow: "3", short: "Ср", full: "Среда" },
+    { dow: "4", short: "Чт", full: "Четверг" },
+    { dow: "5", short: "Пт", full: "Пятница" },
+    { dow: "6", short: "Сб", full: "Суббота" },
+    { dow: "0", short: "Вс", full: "Воскресенье" }
+  ];
+
+  const DEFAULT_DATA = {
+    schemaVersion: 1,
+    title: "Моё расписание",
+    config: {
+      theme: "dark",
+      accentColor: "#6366f1",
+      fontSize: "normal",
+      density: "detailed",
+      showRoom: true,
+      showTeacher: true,
+      showProgress: true,
+      showBreaks: true,
+      timeFormat: "24h",
+      cornerRadius: 16,
+      customPalette: {
+        bg: "#0f172a",
+        card: "#1e293b",
+        activeCard: "#1e1b4b",
+        text: "#f8fafc",
+        muted: "#94a3b8",
+        border: "#334155"
+      }
+    },
+    days: {
+      "1": [
+        { num: 1, start: "08:30", end: "09:15", subject: "Разговоры о важном", room: "204", teacher: "Смирнова Е.А.", note: "" },
+        { num: 2, start: "09:25", end: "10:10", subject: "Алгебра", room: "305", teacher: "Козлов Д.В.", note: "" },
+        { num: 3, start: "10:25", end: "11:10", subject: "Физика", room: "412", teacher: "Петрова О.И.", note: "" }
+      ],
+      "2": [
+        { num: 1, start: "08:30", end: "09:15", subject: "История", room: "210", teacher: "Соколов И.П.", note: "" },
+        { num: 2, start: "09:25", end: "10:10", subject: "Информатика", room: "401", teacher: "Орлов А.Р.", note: "" }
+      ],
+      "3": [
+        { num: 1, start: "08:30", end: "09:15", subject: "Биология", room: "315", teacher: "Морозова Л.К.", note: "" },
+        { num: 2, start: "09:25", end: "10:10", subject: "Литература", room: "208", teacher: "Иванова Н.С.", note: "" }
+      ],
+      "4": [
+        { num: 1, start: "08:30", end: "09:15", subject: "Обществознание", room: "210", teacher: "Соколов И.П.", note: "" },
+        { num: 2, start: "09:25", end: "10:10", subject: "Английский язык", room: "114", teacher: "Волкова А.М.", note: "" }
+      ],
+      "5": [
+        { num: 1, start: "08:30", end: "09:15", subject: "Русский язык", room: "208", teacher: "Иванова Н.С.", note: "" },
+        { num: 2, start: "09:25", end: "10:10", subject: "Физкультура", room: "Спортзал", teacher: "Громов В.А.", note: "" }
+      ],
+      "6": [],
+      "0": []
+    },
+    dayOverrides: {}
+  };
+
+  let state = loadState();
+  let creds = loadCreds();
+  let selectedWeekDow = "1";
+  let selectedOverrideDate = localYMD(addDays(new Date(), 1));
+  let loadedWorkbook = null;
+  let pdfRenderedDataUrl = "";
+  let importPreviewRows = [];
+
+  // -------------------- УТИЛИТЫ --------------------
+  function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  function localYMD(d) {
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  function addDays(base, delta) {
+    return new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta, 12, 0, 0);
+  }
+  function parseYMD(ymd) {
+    const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  }
+  function weekdayByYMD(ymd) {
+    const d = parseYMD(ymd);
+    return d ? String(d.getDay()) : "1";
+  }
+  function weekdayLabel(dow) {
+    const found = WEEKDAYS.find(w => w.dow === String(dow));
+    return found ? found.full : "День";
+  }
+  function escHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function normalizeTime(raw) {
+    if (!raw) return "";
+    const m = String(raw).trim().replace(".", ":").match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!m) return "";
+    const h = Number(m[1]), min = Number(m[2]);
+    if (h < 0 || h > 23 || min < 0 || min > 59) return "";
+    return pad2(h) + ":" + pad2(min);
+  }
+  function timeToMin(hhmm) {
+    const t = normalizeTime(hhmm);
+    if (!t) return -1;
+    const p = t.split(":");
+    return Number(p[0]) * 60 + Number(p[1]);
+  }
+  function minToTime(m) {
+    const clamped = ((m % 1440) + 1440) % 1440;
+    return pad2(Math.floor(clamped / 60)) + ":" + pad2(clamped % 60);
+  }
+  function suggestNextTimes(list) {
+    if (!list || list.length === 0) return { start: "08:30", end: "09:15" };
+    const last = list[list.length - 1];
+    const endM = timeToMin(last.end);
+    if (endM >= 0) {
+      return { start: minToTime(endM + 10), end: minToTime(endM + 55) };
+    }
+    return { start: "", end: "" };
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.display = "none"; }, 3200);
+  }
+
+  function setSyncBadge(text, cls) {
+    const el = document.getElementById("syncStatusBadge");
+    el.textContent = text;
+    el.className = "sync-badge " + (cls || "");
+  }
+
+  // -------------------- ХРАНЕНИЕ В БРАУЗЕРЕ --------------------
+  function sanitizeState(raw) {
+    const base = clone(DEFAULT_DATA);
+    if (!raw || typeof raw !== "object") return base;
+    if (typeof raw.title === "string") base.title = raw.title;
+    if (raw.config && typeof raw.config === "object") {
+      base.config = Object.assign({}, base.config, raw.config);
+      if (raw.config.customPalette) {
+        base.config.customPalette = Object.assign({}, base.config.customPalette, raw.config.customPalette);
+      }
+    }
+    if (raw.days && typeof raw.days === "object") {
+      WEEKDAYS.forEach(w => {
+        if (Array.isArray(raw.days[w.dow])) {
+          base.days[w.dow] = raw.days[w.dow].map((item, idx) => ({
+            num: item.num != null ? item.num : idx + 1,
+            start: normalizeTime(item.start || "") || String(item.start || ""),
+            end: normalizeTime(item.end || "") || String(item.end || ""),
+            subject: String(item.subject || "").trim(),
+            room: String(item.room || "").trim(),
+            teacher: String(item.teacher || "").trim(),
+            note: String(item.note || "").trim()
+          }));
+        }
+      });
+    }
+    if (raw.dayOverrides && typeof raw.dayOverrides === "object") {
+      base.dayOverrides = {};
+      Object.keys(raw.dayOverrides).forEach(k => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && raw.dayOverrides[k]) {
+          const ov = raw.dayOverrides[k];
+          base.dayOverrides[k] = {
+            label: String(ov.label || "Замена"),
+            lessons: Array.isArray(ov.lessons) ? ov.lessons.map((item, idx) => ({
+              num: item.num != null ? item.num : idx + 1,
+              start: String(item.start || ""),
+              end: String(item.end || ""),
+              subject: String(item.subject || "").trim(),
+              room: String(item.room || "").trim(),
+              teacher: String(item.teacher || "").trim(),
+              note: String(item.note || "").trim(),
+              cancelled: Boolean(item.cancelled)
+            })) : []
+          };
+        }
+      });
+    }
+    return base;
+  }
+
+  function loadState() {
+    try {
+      const s = localStorage.getItem(STORAGE_DRAFT_KEY);
+      if (s) return sanitizeState(JSON.parse(s));
+    } catch (e) {}
+    return clone(DEFAULT_DATA);
+  }
+
+  function saveDraft() {
+    try {
+      localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(state));
+      setSyncBadge("Есть несохранённые в облако правки", "warn");
+    } catch (e) {}
+    refreshRawJsonView();
+  }
+
+  function loadCreds() {
+    const def = {
+      syncProvider: "gist",
+      gistId: "",
+      gistFile: "schedule.json",
+      gistToken: "",
+      jsonBinId: "",
+      jsonBinKey: "",
+      aiProvider: "gemini",
+      aiModel: "gemini-3.8-flash",
+      aiBaseUrl: "https://api.openai.com/v1/chat/completions",
+      aiApiKey: "",
+      aiSaveKey: true
+    };
+    try {
+      const s = localStorage.getItem(STORAGE_CREDS_KEY);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (parsed.aiModel === "gemini-2.5-flash") parsed.aiModel = "gemini-3.8-flash";
+        return Object.assign(def, parsed);
+      }
+    } catch (e) {}
+    return def;
+  }
+
+  function saveCreds() {
+    try {
+      const toStore = clone(creds);
+      if (!toStore.aiSaveKey) toStore.aiApiKey = "";
+      localStorage.setItem(STORAGE_CREDS_KEY, JSON.stringify(toStore));
+    } catch (e) {}
+    renderSyncSnippet();
+  }
+
+  // -------------------- НАВИГАЦИЯ ПО ВКЛАДКАМ --------------------
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      if (btn.dataset.tab === "sync") {
+        refreshRawJsonView();
+        renderSyncSnippet();
+      }
+      if (btn.dataset.tab === "design") {
+        renderWidgetPreview();
+      }
+    });
+  });
+
+  // -------------------- ВКЛАДКА 1: НЕДЕЛЯ --------------------
+  function renderLessonList(containerId, lessons, isOverride, onMutate) {
+    const box = document.getElementById(containerId);
+    if (!lessons || lessons.length === 0) {
+      box.innerHTML = `<p class="subtext" style="text-align:center; padding:18px 0;">Уроков в этот день нет. Нажмите «+ Урок», чтобы добавить.</p>`;
+      return;
+    }
+    box.innerHTML = "";
+    lessons.forEach((l, idx) => {
+      const card = document.createElement("div");
+      card.className = "lesson-item" + (l.cancelled ? " cancelled" : "");
+      card.innerHTML = `
+        <div class="lesson-grid">
+          <div>
+            <label>№</label>
+            <input type="text" data-field="num" value="${escHtml(l.num)}" />
+          </div>
+          <div>
+            <label>Начало</label>
+            <input type="time" data-field="start" value="${escHtml(normalizeTime(l.start))}" />
+          </div>
+          <div>
+            <label>Конец</label>
+            <input type="time" data-field="end" value="${escHtml(normalizeTime(l.end))}" />
+          </div>
+          <div class="subj-wrap">
+            <label>Предмет</label>
+            <input type="text" data-field="subject" value="${escHtml(l.subject)}" placeholder="Название предмета" />
+          </div>
+        </div>
+        <div class="lesson-meta-grid">
+          <div>
+            <label>Кабинет</label>
+            <input type="text" data-field="room" value="${escHtml(l.room)}" placeholder="204" />
+          </div>
+          <div>
+            <label>Преподаватель</label>
+            <input type="text" data-field="teacher" value="${escHtml(l.teacher)}" placeholder="Иванова Н.С." />
+          </div>
+          <div class="note-wrap">
+            <label>Заметка</label>
+            <input type="text" data-field="note" value="${escHtml(l.note || "")}" placeholder="Доп. инфо" />
+          </div>
+        </div>
+        <div class="row" style="justify-content: flex-end; margin-top: 8px;">
+          ${isOverride ? `
+            <label style="display:flex; align-items:center; gap:6px; margin-right:auto; cursor:pointer; font-size:12px; color:var(--warn);">
+              <input type="checkbox" data-field="cancelled" ${l.cancelled ? "checked" : ""} /> Урок отменён
+            </label>
+          ` : `<div style="margin-right:auto;"></div>`}
+          <button class="btn btn-sm" data-action="up" ${idx === 0 ? "disabled" : ""}>↑</button>
+          <button class="btn btn-sm" data-action="down" ${idx === lessons.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="btn btn-sm btn-danger" data-action="del">🗑</button>
+        </div>
+      `;
+
+      card.querySelectorAll("input").forEach(inp => {
+        const field = inp.dataset.field;
+        const handler = () => {
+          if (field === "cancelled") {
+            l.cancelled = inp.checked;
+            card.classList.toggle("cancelled", l.cancelled);
+          } else {
+            l[field] = inp.value;
+          }
+          saveDraft();
+        };
+        inp.addEventListener("input", handler);
+        inp.addEventListener("change", handler);
+      });
+
+      card.querySelector('[data-action="up"]').addEventListener("click", () => {
+        if (idx > 0) {
+          const tmp = lessons[idx - 1];
+          lessons[idx - 1] = lessons[idx];
+          lessons[idx] = tmp;
+          onMutate();
+        }
+      });
+      card.querySelector('[data-action="down"]').addEventListener("click", () => {
+        if (idx < lessons.length - 1) {
+          const tmp = lessons[idx + 1];
+          lessons[idx + 1] = lessons[idx];
+          lessons[idx] = tmp;
+          onMutate();
+        }
+      });
+      card.querySelector('[data-action="del"]').addEventListener("click", () => {
+        lessons.splice(idx, 1);
+        onMutate();
+      });
+
+      box.appendChild(card);
+    });
+  }
+
+  function renderWeekPanel() {
+    document.getElementById("scheduleTitle").value = state.title || "";
+    const pills = document.getElementById("weekDayPills");
+    pills.innerHTML = "";
+    WEEKDAYS.forEach(w => {
+      const cnt = (state.days[w.dow] || []).length;
+      const btn = document.createElement("button");
+      btn.className = "day-pill" + (w.dow === selectedWeekDow ? " active" : "");
+      btn.innerHTML = `${w.short}<span>${cnt} ур.</span>`;
+      btn.addEventListener("click", () => {
+        selectedWeekDow = w.dow;
+        renderWeekPanel();
+      });
+      pills.appendChild(btn);
+    });
+
+    document.getElementById("weekDayHeading").textContent = weekdayLabel(selectedWeekDow);
+    const list = state.days[selectedWeekDow] || (state.days[selectedWeekDow] = []);
+    renderLessonList("weekLessonsList", list, false, () => {
+      saveDraft();
+      renderWeekPanel();
+    });
+  }
+
+  document.getElementById("scheduleTitle").addEventListener("input", e => {
+    state.title = e.target.value;
+    saveDraft();
+  });
+
+  document.getElementById("btnAddWeekLesson").addEventListener("click", () => {
+    const list = state.days[selectedWeekDow] || (state.days[selectedWeekDow] = []);
+    const times = suggestNextTimes(list);
+    list.push({
+      num: list.length + 1,
+      start: times.start,
+      end: times.end,
+      subject: "",
+      room: "",
+      teacher: "",
+      note: ""
+    });
+    saveDraft();
+    renderWeekPanel();
+  });
+
+  document.getElementById("btnCopyBells").addEventListener("click", () => {
+    const src = state.days[selectedWeekDow] || [];
+    if (src.length === 0) {
+      showToast("В текущем дне нет звонков для копирования");
+      return;
+    }
+    ["1", "2", "3", "4", "5"].forEach(dow => {
+      if (dow === selectedWeekDow) return;
+      const target = state.days[dow] || [];
+      target.forEach((l, i) => {
+        if (src[i]) {
+          l.start = src[i].start;
+          l.end = src[i].end;
+        }
+      });
+    });
+    saveDraft();
+    showToast("Время звонков скопировано на Пн–Пт!");
+  });
+
+  // -------------------- ВКЛАДКА 2: ТОЛЬКО НА 1 ДЕНЬ --------------------
+  function renderOverridePanel() {
+    const dateInput = document.getElementById("overrideDate");
+    dateInput.value = selectedOverrideDate;
+
+    const dow = weekdayByYMD(selectedOverrideDate);
+    const ov = state.dayOverrides[selectedOverrideDate];
+    const statusBox = document.getElementById("overrideStatusBox");
+    const editorArea = document.getElementById("overrideEditorArea");
+
+    if (ov) {
+      statusBox.innerHTML = `
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong style="color:#fbbf24;">⚡ Особое расписание на ${escHtml(selectedOverrideDate)}</strong>
+            <div class="subtext" style="margin:2px 0 0;">День недели: ${weekdayLabel(dow)} • Уроков: ${ov.lessons.length}</div>
+          </div>
+          <span class="sync-badge warn">Замена активна</span>
+        </div>
+      `;
+      editorArea.style.display = "block";
+      document.getElementById("overrideLabel").value = ov.label || "";
+      renderLessonList("overrideLessonsList", ov.lessons, true, () => {
+        saveDraft();
+        renderOverridePanel();
+      });
+    } else {
+      const baseCnt = (state.days[dow] || []).length;
+      statusBox.innerHTML = `
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>📅 Действует обычная неделя (${weekdayLabel(dow)})</strong>
+            <div class="subtext" style="margin:2px 0 0;">На ${escHtml(selectedOverrideDate)} запланировано уроков из базовой недели: ${baseCnt}</div>
+          </div>
+          <span class="sync-badge ok">Стандарт</span>
+        </div>
+      `;
+      editorArea.style.display = "none";
+    }
+
+    const listBox = document.getElementById("overrideDatesList");
+    const keys = Object.keys(state.dayOverrides).sort();
+    if (keys.length === 0) {
+      listBox.innerHTML = `<p class="subtext">Пока нет ни одной даты с разовыми заменами.</p>`;
+    } else {
+      listBox.innerHTML = "";
+      keys.forEach(k => {
+        const item = state.dayOverrides[k];
+        const chip = document.createElement("div");
+        chip.className = "override-chip";
+        chip.innerHTML = `
+          <div>
+            <strong>${escHtml(k)}</strong> (${weekdayLabel(weekdayByYMD(k))})
+            <div class="subtext" style="margin:0;">${escHtml(item.label || "Замена")} • ${item.lessons.length} ур.</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm" data-jump="${escHtml(k)}">Открыть</button>
+            <button class="btn btn-sm btn-danger" data-del="${escHtml(k)}">✕</button>
+          </div>
+        `;
+        chip.querySelector("[data-jump]").addEventListener("click", () => {
+          selectedOverrideDate = k;
+          renderOverridePanel();
+        });
+        chip.querySelector("[data-del]").addEventListener("click", () => {
+          delete state.dayOverrides[k];
+          saveDraft();
+          renderOverridePanel();
+        });
+        listBox.appendChild(chip);
+      });
+    }
+  }
+
+  document.getElementById("overrideDate").addEventListener("change", e => {
+    if (e.target.value) {
+      selectedOverrideDate = e.target.value;
+      renderOverridePanel();
+    }
+  });
+  document.getElementById("btnOvToday").addEventListener("click", () => {
+    selectedOverrideDate = localYMD(new Date());
+    renderOverridePanel();
+  });
+  document.getElementById("btnOvTomorrow").addEventListener("click", () => {
+    selectedOverrideDate = localYMD(addDays(new Date(), 1));
+    renderOverridePanel();
+  });
+  document.getElementById("btnOvAfter").addEventListener("click", () => {
+    selectedOverrideDate = localYMD(addDays(new Date(), 2));
+    renderOverridePanel();
+  });
+
+  document.getElementById("btnCopyFromBase").addEventListener("click", () => {
+    const dow = weekdayByYMD(selectedOverrideDate);
+    const baseLessons = clone(state.days[dow] || []).map(l => Object.assign(l, { cancelled: false }));
+    state.dayOverrides[selectedOverrideDate] = {
+      label: "Замена на " + selectedOverrideDate,
+      lessons: baseLessons
+    };
+    saveDraft();
+    renderOverridePanel();
+    showToast("Уроки скопированы на " + selectedOverrideDate + " — можно править!");
+  });
+
+  document.getElementById("btnMakeHoliday").addEventListener("click", () => {
+    state.dayOverrides[selectedOverrideDate] = {
+      label: "Выходной / Каникулы",
+      lessons: []
+    };
+    saveDraft();
+    renderOverridePanel();
+    showToast("Дата отмечена как выходной");
+  });
+
+  document.getElementById("btnClearDateOverride").addEventListener("click", () => {
+    delete state.dayOverrides[selectedOverrideDate];
+    saveDraft();
+    renderOverridePanel();
+    showToast("Разовые правки сброшены — возвращена базовая неделя");
+  });
+
+  document.getElementById("overrideLabel").addEventListener("input", e => {
+    if (state.dayOverrides[selectedOverrideDate]) {
+      state.dayOverrides[selectedOverrideDate].label = e.target.value;
+      saveDraft();
+    }
+  });
+
+  document.getElementById("btnAddOverrideLesson").addEventListener("click", () => {
+    if (!state.dayOverrides[selectedOverrideDate]) {
+      state.dayOverrides[selectedOverrideDate] = { label: "Замена", lessons: [] };
+    }
+    const list = state.dayOverrides[selectedOverrideDate].lessons;
+    const times = suggestNextTimes(list);
+    list.push({
+      num: list.length + 1,
+      start: times.start,
+      end: times.end,
+      subject: "",
+      room: "",
+      teacher: "",
+      note: "",
+      cancelled: false
+    });
+    saveDraft();
+    renderOverridePanel();
+  });
+
+  document.getElementById("btnPurgeOldOverrides").addEventListener("click", () => {
+    const today = localYMD(new Date());
+    let removed = 0;
+    Object.keys(state.dayOverrides).forEach(k => {
+      if (k < today) {
+        delete state.dayOverrides[k];
+        removed += 1;
+      }
+    });
+    saveDraft();
+    renderOverridePanel();
+    showToast(removed > 0 ? ("Удалено прошедших дат: " + removed) : "Прошедших дат не найдено");
+  });
+
+  // -------------------- ВКЛАДКА 3: ИМПОРТ XLSX / PDF / ФОТО --------------------
+  function detectWeekdayToken(text) {
+    const t = String(text || "").toLowerCase().trim();
+    if (!t) return null;
+    const rules = [
+      { dow: "1", rx: /^(понедельник|пн\.?|monday|mon)\b/i },
+      { dow: "2", rx: /^(вторник|вт\.?|tuesday|tue)\b/i },
+      { dow: "3", rx: /^(среда|ср\.?|wednesday|wed)\b/i },
+      { dow: "4", rx: /^(четверг|чт\.?|thursday|thu)\b/i },
+      { dow: "5", rx: /^(пятница|пт\.?|friday|fri)\b/i },
+      { dow: "6", rx: /^(суббота|сб\.?|saturday|sat)\b/i },
+      { dow: "0", rx: /^(воскресенье|вс\.?|sunday|sun)\b/i }
+    ];
+    for (let i = 0; i < rules.length; i += 1) {
+      if (rules[i].rx.test(t)) return rules[i].dow;
+    }
+    if (t.length <= 25) {
+      if (/понедельник|\bпн\b/.test(t)) return "1";
+      if (/вторник|\bвт\b/.test(t)) return "2";
+      if (/среда|\bср\b/.test(t)) return "3";
+      if (/четверг|\bчт\b/.test(t)) return "4";
+      if (/пятница|\bпт\b/.test(t)) return "5";
+      if (/суббота|\bсб\b/.test(t)) return "6";
+      if (/воскресенье|\bвс\b/.test(t)) return "0";
+    }
+    return null;
+  }
+
+  function extractTimePair(str) {
+    const s = String(str || "").replace(/[–—]/g, "-");
+    const m = s.match(/(\d{1,2}[:.]\d{2})\s*[-]\s*(\d{1,2}[:.]\d{2})/);
+    if (m) {
+      return {
+        start: normalizeTime(m[1]),
+        end: normalizeTime(m[2]),
+        cleaned: s.replace(m[0], " ").trim()
+      };
+    }
+    const single = s.match(/\b(\d{1,2}[:.]\d{2})\b/);
+    if (single) {
+      return {
+        start: normalizeTime(single[1]),
+        end: "",
+        cleaned: s.replace(single[0], " ").trim()
+      };
+    }
+    return { start: "", end: "", cleaned: String(str || "").trim() };
+  }
+
+  function extractRoom(str) {
+    let s = String(str || "").trim();
+    let room = "";
+    const m = s.match(/(?:каб\.?|ауд\.?|к\.?|rm\.?)\s*([0-9a-zA-Zа-яА-Я-]{1,10})/i);
+    if (m) {
+      room = m[1];
+      s = s.replace(m[0], " ").trim();
+    } else {
+      const trail = s.match(/\s+(\d{2,4}[а-яА-Яa-zA-Z]?)$/);
+      if (trail) {
+        room = trail[1];
+        s = s.slice(0, s.length - trail[0].length).trim();
+      }
+    }
+    return { room: room, cleaned: s.replace(/^[,;\-|]+|[,;\-|]+$/g, "").trim() };
+  }
+
+  function sheetToExpandedGrid(ws) {
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+    const merges = ws["!merges"] || [];
+    merges.forEach(range => {
+      const val = (aoa[range.s.r] && aoa[range.s.r][range.s.c]) || "";
+      if (!val) return;
+      for (let r = range.s.r; r <= range.e.r; r += 1) {
+        if (!aoa[r]) aoa[r] = [];
+        for (let c = range.s.c; c <= range.e.c; c += 1) {
+          if (!aoa[r][c]) aoa[r][c] = val;
+        }
+      }
+    });
+    return aoa.map(row => row.map(cell => String(cell == null ? "" : cell).replace(/\s+/g, " ").trim()));
+  }
+
+  function parseGridToPreviewRows(grid) {
+    const rows = [];
+    let headerRowIdx = -1;
+    let dayCols = {};
+    for (let r = 0; r < Math.min(12, grid.length); r += 1) {
+      const found = {};
+      let count = 0;
+      grid[r].forEach((cell, c) => {
+        const d = detectWeekdayToken(cell);
+        if (d && !found[d]) {
+          found[d] = c;
+          count += 1;
+        }
+      });
+      if (count >= 2) {
+        headerRowIdx = r;
+        dayCols = found;
+        break;
+      }
+    }
+
+    if (headerRowIdx >= 0) {
+      const dayColIndices = Object.values(dayCols);
+      const minDayCol = Math.min.apply(null, dayColIndices);
+      for (let r = headerRowIdx + 1; r < grid.length; r += 1) {
+        const line = grid[r];
+        let rowNum = "";
+        let rowStart = "";
+        let rowEnd = "";
+
+        for (let c = 0; c < minDayCol; c += 1) {
+          const val = line[c] || "";
+          if (!val) continue;
+          const tp = extractTimePair(val);
+          if (tp.start) {
+            rowStart = tp.start;
+            rowEnd = tp.end;
+          } else if (/^\d{1,2}\.?$/.test(val) && !rowNum) {
+            rowNum = val.replace(".", "");
+          }
+        }
+
+        Object.keys(dayCols).forEach(dow => {
+          const colIdx = dayCols[dow];
+          const cellVal = line[colIdx] || "";
+          if (!cellVal || cellVal === "-" || cellVal === "—") return;
+          const tp = extractTimePair(cellVal);
+          const rm = extractRoom(tp.cleaned);
+          const subject = rm.cleaned || tp.cleaned;
+          if (!subject) return;
+          rows.push({
+            dow: dow,
+            num: rowNum || String(rows.filter(x => x.dow === dow).length + 1),
+            start: tp.start || rowStart,
+            end: tp.end || rowEnd,
+            subject: subject,
+            room: rm.room,
+            teacher: ""
+          });
+        });
+      }
+      return rows;
+    }
+
+    let currentDow = "1";
+    grid.forEach(line => {
+      const nonEmpty = line.filter(Boolean);
+      if (nonEmpty.length === 0) return;
+
+      const firstDay = detectWeekdayToken(nonEmpty[0]);
+      if (firstDay && nonEmpty.length === 1) {
+        currentDow = firstDay;
+        return;
+      }
+
+      let idxOffset = 0;
+      if (firstDay) {
+        currentDow = firstDay;
+        idxOffset = 1;
+      }
+
+      const joined = nonEmpty.slice(idxOffset).join(" | ");
+      const tp = extractTimePair(joined);
+      const rm = extractRoom(tp.cleaned);
+
+      let num = "";
+      let subjectParts = [];
+      let teacher = "";
+
+      nonEmpty.slice(idxOffset).forEach(cell => {
+        if (!num && /^\d{1,2}\.?$/.test(cell)) {
+          num = cell.replace(".", "");
+          return;
+        }
+        const cellTp = extractTimePair(cell);
+        if (cellTp.start && cellTp.cleaned.length < 3) return;
+        const cleanCell = extractRoom(cellTp.cleaned).cleaned;
+        if (!cleanCell) return;
+        if (subjectParts.length === 0) {
+          subjectParts.push(cleanCell);
+        } else if (!teacher && /[А-ЯЁA-Z][а-яёa-z]+\s+[А-ЯЁA-Z]\./.test(cleanCell)) {
+          teacher = cleanCell;
+        } else {
+          subjectParts.push(cleanCell);
+        }
+      });
+
+      const subj = subjectParts.join(" ").trim() || rm.cleaned;
+      if (subj) {
+        rows.push({
+          dow: currentDow,
+          num: num || String(rows.filter(x => x.dow === currentDow).length + 1),
+          start: tp.start,
+          end: tp.end,
+          subject: subj,
+          room: rm.room,
+          teacher: teacher
+        });
+      }
+    });
+
+    return rows;
+  }
+
+  function parseFreeTextToPreviewRows(text) {
+    const lines = String(text || "").split(/\r?\n/);
+    const rows = [];
+    let currentDow = "1";
+
+    lines.forEach(rawLine => {
+      const line = rawLine.trim();
+      if (!line) return;
+
+      const d = detectWeekdayToken(line);
+      if (d && line.replace(/[0-9:\-.\s]/g, "").length <= 16) {
+        currentDow = d;
+        return;
+      }
+
+      let work = line;
+      if (d) {
+        currentDow = d;
+        work = work.replace(/^[^\s|]+/, "").trim();
+      }
+
+      const tp = extractTimePair(work);
+      work = tp.cleaned;
+
+      let num = "";
+      const numMatch = work.match(/^(\d{1,2})[.)]\s+/);
+      if (numMatch) {
+        num = numMatch[1];
+        work = work.slice(numMatch[0].length).trim();
+      }
+
+      const rm = extractRoom(work);
+      const subject = rm.cleaned.replace(/\|/g, " ").replace(/\s{2,}/g, " ").trim();
+      if (!subject || subject.length < 2) return;
+
+      rows.push({
+        dow: currentDow,
+        num: num || String(rows.filter(x => x.dow === currentDow).length + 1),
+        start: tp.start,
+        end: tp.end,
+        subject: subject,
+        room: rm.room,
+        teacher: ""
+      });
+    });
+
+    return rows;
+  }
+
+  function showImportPreview(rows) {
+    importPreviewRows = rows || [];
+    const card = document.getElementById("importPreviewCard");
+    const tbody = document.getElementById("importPreviewBody");
+    const badge = document.getElementById("importCountBadge");
+
+    card.style.display = "block";
+    badge.textContent = importPreviewRows.length + " ур.";
+    tbody.innerHTML = "";
+
+    importPreviewRows.forEach((r, idx) => {
+      const tr = document.createElement("tr");
+      const opts = WEEKDAYS.map(w =>
+        `<option value="${w.dow}" ${String(r.dow) === w.dow ? "selected" : ""}>${w.short}</option>`
+      ).join("");
+      tr.innerHTML = `
+        <td><select data-f="dow">${opts}</select></td>
+        <td style="width:48px;"><input type="text" data-f="num" value="${escHtml(r.num || "")}" /></td>
+        <td style="width:82px;"><input type="text" data-f="start" value="${escHtml(r.start || "")}" placeholder="08:30" /></td>
+        <td style="width:82px;"><input type="text" data-f="end" value="${escHtml(r.end || "")}" placeholder="09:15" /></td>
+        <td style="min-width:140px;"><input type="text" data-f="subject" value="${escHtml(r.subject || "")}" /></td>
+        <td style="width:74px;"><input type="text" data-f="room" value="${escHtml(r.room || "")}" /></td>
+        <td style="min-width:110px;"><input type="text" data-f="teacher" value="${escHtml(r.teacher || "")}" /></td>
+        <td><button class="btn btn-sm btn-danger" data-del="${idx}">✕</button></td>
+      `;
+      tr.querySelectorAll("input, select").forEach(el => {
+        el.addEventListener("input", () => { r[el.dataset.f] = el.value; });
+        el.addEventListener("change", () => { r[el.dataset.f] = el.value; });
+      });
+      tr.querySelector("[data-del]").addEventListener("click", () => {
+        importPreviewRows.splice(idx, 1);
+        showImportPreview(importPreviewRows);
+      });
+      tbody.appendChild(tr);
+    });
+
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // XLSX Handler
+  document.getElementById("xlsxFileInput").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!window.XLSX) {
+      showToast("Библиотека SheetJS не загрузилась (проверьте интернет)");
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      loadedWorkbook = XLSX.read(buf, { type: "array" });
+      const sel = document.getElementById("xlsxSheetSelect");
+      sel.innerHTML = loadedWorkbook.SheetNames.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join("");
+      document.getElementById("xlsxSheetWrap").style.display = "block";
+      parseSelectedXlsxSheet();
+    } catch (err) {
+      showToast("Ошибка чтения XLSX: " + err.message);
+    }
+  });
+
+  function parseSelectedXlsxSheet() {
+    if (!loadedWorkbook) return;
+    const sheetName = document.getElementById("xlsxSheetSelect").value;
+    const ws = loadedWorkbook.Sheets[sheetName];
+    const grid = sheetToExpandedGrid(ws);
+    const rows = parseGridToPreviewRows(grid);
+    if (rows.length === 0) {
+      showToast("Таблица не распозналась автоматически — проверьте формат или скопируйте текст");
+    } else {
+      showToast("Распознано уроков из Excel: " + rows.length);
+    }
+    showImportPreview(rows);
+  }
+  document.getElementById("btnParseXlsxSheet").addEventListener("click", parseSelectedXlsxSheet);
+
+  // PDF Handler
+  document.getElementById("pdfFileInput").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!window.pdfjsLib) {
+      showToast("Библиотека PDF.js не загрузилась (нужен интернет)");
+      return;
+    }
+    try {
+      showToast("Читаю PDF...");
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      let fullText = "";
+
+      for (let p = 1; p <= Math.min(pdf.numPages, 6); p += 1) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const items = content.items
+          .filter(it => it.str && it.str.trim())
+          .map(it => ({
+            str: it.str,
+            x: it.transform[4],
+            y: it.transform[5]
+          }));
+
+        items.sort((a, b) => (Math.abs(b.y - a.y) > 4 ? b.y - a.y : a.x - b.x));
+
+        const lines = [];
+        items.forEach(it => {
+          let row = lines.find(l => Math.abs(l.y - it.y) <= 5);
+          if (!row) {
+            row = { y: it.y, items: [] };
+            lines.push(row);
+          }
+          row.items.push(it);
+        });
+
+        lines.forEach(l => {
+          l.items.sort((a, b) => a.x - b.x);
+          let lineStr = "";
+          let prevX = null;
+          l.items.forEach(it => {
+            if (prevX !== null) {
+              lineStr += (it.x - prevX > 28) ? " | " : " ";
+            }
+            lineStr += it.str.trim();
+            prevX = it.x + it.str.length * 4;
+          });
+          fullText += lineStr.trim() + "\n";
+        });
+      }
+
+      document.getElementById("pdfTextAreaWrap").style.display = "block";
+      document.getElementById("pdfExtractedText").value = fullText.trim();
+
+      const page1 = await pdf.getPage(1);
+      const viewport = page1.getViewport({ scale: 1.8 });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page1.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+      pdfRenderedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      document.getElementById("btnRenderPdfForVision").style.display = "inline-flex";
+
+      if (fullText.trim().length < 25) {
+        showToast("PDF выглядит как скан-картинка! Нажмите «Распознать 1-ю стр. как фото (AI)».");
+      } else {
+        const parsed = parseFreeTextToPreviewRows(fullText);
+        showImportPreview(parsed);
+        showToast("Текст PDF извлечён. Проверьте таблицу предпросмотра!");
+      }
+    } catch (err) {
+      showToast("Ошибка чтения PDF: " + err.message);
+    }
+  });
+
+  document.getElementById("btnParsePdfText").addEventListener("click", () => {
+    const txt = document.getElementById("pdfExtractedText").value;
+    const rows = parseFreeTextToPreviewRows(txt);
+    showImportPreview(rows);
+    showToast("Разобрано строк: " + rows.length);
+  });
+
+  // AI OCR & Structuring
+  const AI_STRICT_PROMPT = `Ты точный парсер школьного или вузовского расписания уроков.
+Извлеки расписание и верни СТРОГО валидный JSON без пояснений и без markdown-разметки по следующей схеме:
+{
+  "title": "название класса или группы, если есть на изображении",
+  "days": {
+    "1": [ { "num": 1, "start": "08:30", "end": "09:15", "subject": "Алгебра", "room": "305", "teacher": "" } ],
+    "2": [],
+    "3": [],
+    "4": [],
+    "5": [],
+    "6": [],
+    "0": []
+  }
+}
+Правила:
+- Ключи days строго: "1" (Пн), "2" (Вт), "3" (Ср), "4" (Чт), "5" (Пт), "6" (Сб), "0" (Вс).
+- Время строго в 24-часовом формате "HH:MM" (например "08:30"). Если время конца неизвестно — оставь "".
+- Номер кабинета вынеси в поле "room" без слова "каб.", а ФИО преподавателя — в "teacher".
+- Если в какой-то день нет уроков, верни пустой массив [].`;
+
+  function syncAiCredsFromDom() {
+    creds.aiProvider = document.getElementById("aiProvider").value;
+    creds.aiModel = document.getElementById("aiModel").value.trim();
+    creds.aiBaseUrl = document.getElementById("aiBaseUrl").value.trim();
+    creds.aiApiKey = document.getElementById("aiApiKey").value.trim();
+    creds.aiSaveKey = document.getElementById("aiSaveKey").checked;
+    saveCreds();
+  }
+
+  document.getElementById("aiProvider").addEventListener("change", e => {
+    const isOai = e.target.value === "openai";
+    document.getElementById("aiEndpointWrap").style.display = isOai ? "block" : "none";
+    document.getElementById("aiModel").value = isOai ? "gpt-4o-mini" : "gemini-3.8-flash";
+    syncAiCredsFromDom();
+  });
+  ["aiModel", "aiBaseUrl", "aiApiKey", "aiSaveKey"].forEach(id => {
+    document.getElementById(id).addEventListener("change", syncAiCredsFromDom);
+  });
+
+  async function compressImageToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Не удалось прочитать файл"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Повреждённое изображение"));
+        img.onload = () => {
+          const maxDim = 1600;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function extractJsonFromLlmText(rawText) {
+    let s = String(rawText || "").trim();
+    s = s.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
+    const first = s.indexOf("{");
+    const last = s.lastIndexOf("}");
+    if (first >= 0 && last > first) {
+      s = s.slice(first, last + 1);
+    }
+    return JSON.parse(s);
+  }
+
+  async function callVisionOrTextAI(promptText, imageDataUrl) {
+    syncAiCredsFromDom();
+    if (!creds.aiApiKey) {
+      throw new Error("Введите API-ключ для AI в разделе «Фото расписания»");
+    }
+
+    if (creds.aiProvider === "gemini") {
+      const model = creds.aiModel || "gemini-3.8-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(creds.aiApiKey)}`;
+      const parts = [{ text: promptText }];
+      if (imageDataUrl) {
+        const base64 = imageDataUrl.split(",")[1];
+        const mimeMatch = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
+        parts.push({
+          inline_data: {
+            mime_type: mimeMatch ? mimeMatch[1] : "image/jpeg",
+            data: base64
+          }
+        });
+      }
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: parts }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        })
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        throw new Error((json.error && json.error.message) || ("Gemini HTTP " + resp.status));
+      }
+      const text = json.candidates && json.candidates[0] && json.candidates[0].content &&
+        json.candidates[0].content.parts && json.candidates[0].content.parts.map(p => p.text || "").join("");
+      return extractJsonFromLlmText(text);
+    } else {
+      const url = creds.aiBaseUrl || "https://api.openai.com/v1/chat/completions";
+      const content = [{ type: "text", text: promptText }];
+      if (imageDataUrl) {
+        content.push({ type: "image_url", image_url: { url: imageDataUrl } });
+      }
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + creds.aiApiKey
+        },
+        body: JSON.stringify({
+          model: creds.aiModel || "gpt-4o-mini",
+          temperature: 0.1,
+          messages: [{ role: "user", content: content }]
+        })
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        throw new Error((json.error && json.error.message) || ("AI HTTP " + resp.status));
+      }
+      const text = json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+      return extractJsonFromLlmText(text);
+    }
+  }
+
+  function aiScheduleJsonToPreviewRows(aiJson) {
+    const out = [];
+    if (aiJson && typeof aiJson.title === "string" && aiJson.title.trim()) {
+      state.title = aiJson.title.trim();
+      document.getElementById("scheduleTitle").value = state.title;
+    }
+    const days = (aiJson && aiJson.days) || {};
+    WEEKDAYS.forEach(w => {
+      const list = Array.isArray(days[w.dow]) ? days[w.dow] : [];
+      list.forEach((item, idx) => {
+        if (!item || !item.subject) return;
+        out.push({
+          dow: w.dow,
+          num: item.num != null ? String(item.num) : String(idx + 1),
+          start: normalizeTime(item.start || ""),
+          end: normalizeTime(item.end || ""),
+          subject: String(item.subject || "").trim(),
+          room: String(item.room || "").trim(),
+          teacher: String(item.teacher || "").trim()
+        });
+      });
+    });
+    return out;
+  }
+
+  let currentPhotoDataUrl = "";
+  document.getElementById("photoFileInput").addEventListener("change", async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      currentPhotoDataUrl = await compressImageToDataUrl(file);
+      document.getElementById("photoPreviewImg").src = currentPhotoDataUrl;
+      document.getElementById("photoPreviewWrap").style.display = "block";
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById("btnRunPhotoAI").addEventListener("click", async () => {
+    if (!currentPhotoDataUrl) {
+      showToast("Сначала выберите или сфотографируйте расписание");
+      return;
+    }
+    const btn = document.getElementById("btnRunPhotoAI");
+    btn.disabled = true;
+    btn.textContent = "⏳ Распознаю...";
+    try {
+      const parsed = await callVisionOrTextAI(AI_STRICT_PROMPT, currentPhotoDataUrl);
+      const rows = aiScheduleJsonToPreviewRows(parsed);
+      showImportPreview(rows);
+      showToast("Готово! Распознано уроков: " + rows.length);
+    } catch (err) {
+      showToast("Ошибка AI: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ Распознать фото";
+    }
+  });
+
+  document.getElementById("btnParsePdfWithAI").addEventListener("click", async () => {
+    const txt = document.getElementById("pdfExtractedText").value.trim();
+    if (!txt) { showToast("Нет текста PDF"); return; }
+    const btn = document.getElementById("btnParsePdfWithAI");
+    btn.disabled = true;
+    try {
+      const parsed = await callVisionOrTextAI(AI_STRICT_PROMPT + "\n\nТекст расписания:\n" + txt, null);
+      const rows = aiScheduleJsonToPreviewRows(parsed);
+      showImportPreview(rows);
+      showToast("AI структурировал PDF: " + rows.length + " ур.");
+    } catch (err) {
+      showToast("Ошибка AI: " + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btnRenderPdfForVision").addEventListener("click", async () => {
+    if (!pdfRenderedDataUrl) return;
+    const btn = document.getElementById("btnRenderPdfForVision");
+    btn.disabled = true;
+    try {
+      const parsed = await callVisionOrTextAI(AI_STRICT_PROMPT, pdfRenderedDataUrl);
+      const rows = aiScheduleJsonToPreviewRows(parsed);
+      showImportPreview(rows);
+      showToast("Скан PDF распознан: " + rows.length + " ур.");
+    } catch (err) {
+      showToast("Ошибка AI: " + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btnAddPreviewRow").addEventListener("click", () => {
+    importPreviewRows.push({ dow: "1", num: "1", start: "08:30", end: "09:15", subject: "", room: "", teacher: "" });
+    showImportPreview(importPreviewRows);
+  });
+
+  document.getElementById("btnCancelImport").addEventListener("click", () => {
+    document.getElementById("importPreviewCard").style.display = "none";
+  });
+
+  document.getElementById("btnApplyImport").addEventListener("click", () => {
+    const newDays = { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [], "0": [] };
+    importPreviewRows.forEach(r => {
+      const subj = String(r.subject || "").trim();
+      if (!subj) return;
+      const dow = WEEKDAYS.some(w => w.dow === String(r.dow)) ? String(r.dow) : "1";
+      newDays[dow].push({
+        num: String(r.num || (newDays[dow].length + 1)).trim(),
+        start: normalizeTime(r.start) || String(r.start || "").trim(),
+        end: normalizeTime(r.end) || String(r.end || "").trim(),
+        subject: subj,
+        room: String(r.room || "").trim(),
+        teacher: String(r.teacher || "").trim(),
+        note: ""
+      });
+    });
+    state.days = newDays;
+    saveDraft();
+    renderWeekPanel();
+    document.getElementById("importPreviewCard").style.display = "none";
+    document.querySelector('.tab-btn[data-tab="week"]').click();
+    showToast("Расписание применено! Не забудьте нажать «Отправить в виджет».");
+  });
+
+  // -------------------- ВКЛАДКА 4: ДИЗАЙН И ПРЕВЬЮ --------------------
+  function populateDesignInputs() {
+    const c = state.config;
+    document.getElementById("cfgTheme").value = c.theme || "dark";
+    document.getElementById("cfgAccent").value = c.accentColor || "#6366f1";
+    document.getElementById("cfgAccentHex").value = c.accentColor || "#6366f1";
+    document.getElementById("cfgFontSize").value = c.fontSize || "normal";
+    document.getElementById("cfgDensity").value = c.density || "detailed";
+    document.getElementById("cfgTimeFormat").value = c.timeFormat || "24h";
+    document.getElementById("cfgCorner").value = c.cornerRadius || 16;
+    document.getElementById("cfgCornerVal").textContent = c.cornerRadius || 16;
+    document.getElementById("cfgShowRoom").checked = c.showRoom !== false;
+    document.getElementById("cfgShowTeacher").checked = c.showTeacher !== false;
+    document.getElementById("cfgShowProgress").checked = c.showProgress !== false;
+    document.getElementById("cfgShowBreaks").checked = c.showBreaks !== false;
+
+    const cp = c.customPalette || {};
+    document.getElementById("cpBg").value = cp.bg || "#0f172a";
+    document.getElementById("cpCard").value = cp.card || "#1e293b";
+    document.getElementById("cpActiveCard").value = cp.activeCard || "#1e1b4b";
+    document.getElementById("cpText").value = cp.text || "#f8fafc";
+    document.getElementById("cpMuted").value = cp.muted || "#94a3b8";
+    document.getElementById("cpBorder").value = cp.border || "#334155";
+    document.getElementById("customPaletteBox").style.display = c.theme === "custom" ? "block" : "none";
+  }
+
+  function renderWidgetPreview() {
+    const c = state.config;
+    const themes = {
+      dark: { bg: "#0B1120", card: "#151E32", active: "#1E294B", text: "#F8FAFC", muted: "#94A3B8" },
+      amoled: { bg: "#000000", card: "#111318", active: "#181B28", text: "#FFFFFF", muted: "#8E96A8" },
+      light: { bg: "#F3F6FB", card: "#FFFFFF", active: "#E8EDFF", text: "#0F172A", muted: "#64748B" },
+      material: { bg: "#1D1B20", card: "#2B2930", active: "#4F378B", text: "#E6E0E9", muted: "#CAC4D0" },
+      ocean: { bg: "#061826", card: "#0C253A", active: "#113654", text: "#F0F9FF", muted: "#7DD3FC" },
+      forest: { bg: "#071711", card: "#0E261C", active: "#14382A", text: "#ECFDF5", muted: "#86EFAC" },
+      sunset: { bg: "#1A0F16", card: "#281722", active: "#3D2032", text: "#FFF1F2", muted: "#FDA4AF" }
+    };
+    const pal = c.theme === "custom"
+      ? {
+          bg: c.customPalette.bg, card: c.customPalette.card, active: c.customPalette.activeCard,
+          text: c.customPalette.text, muted: c.customPalette.muted
+        }
+      : (themes[c.theme] || themes.dark);
+
+    const accent = c.theme === "material" ? "#D0BCFF" : (c.accentColor || "#6366f1");
+    const onAccent = c.theme === "material" ? "#381E72" : "#ffffff";
+    const radius = Number(c.cornerRadius || 16);
+    const pad = c.density === "compact" ? "7px 9px" : "10px 12px";
+    const fontScale = c.fontSize === "compact" ? "12px" : (c.fontSize === "large" ? "15px" : "13px");
+
+    const fmtT = t => {
+      if (c.timeFormat !== "12h") return t;
+      const p = t.split(":");
+      const h = Number(p[0]);
+      return (h % 12 || 12) + ":" + p[1] + (h >= 12 ? " PM" : " AM");
+    };
+
+    const shell = document.getElementById("widgetLivePreview");
+    shell.style.background = pal.bg;
+    shell.style.color = pal.text;
+    shell.style.borderRadius = radius + "px";
+    shell.style.fontSize = fontScale;
+
+    shell.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div>
+          <strong style="font-size:1.05em;">Понедельник, 14 дек</strong>
+          <div style="font-size:0.78em; color:${pal.muted};">${escHtml(state.title || "Моё расписание")}</div>
+        </div>
+        <div style="display:flex; gap:4px;">
+          <span class="wp-badge" style="background:${accent}; color:${onAccent};">Сег</span>
+          <span class="wp-badge" style="background:${pal.card}; color:${pal.text};">Зав</span>
+          <span class="wp-badge" style="background:${pal.card}; color:${accent};">↻</span>
+        </div>
+      </div>
+
+      <div class="wp-card" style="background:${pal.active}; border-radius:${Math.max(8, radius - 4)}px; padding:${pad}; flex-direction:column; align-items:stretch;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>2. Алгебра</strong>
+          <span class="wp-badge" style="background:${accent}; color:${onAccent};">СЕЙЧАС</span>
+        </div>
+        <div style="font-size:0.82em; color:${pal.muted}; margin-top:3px;">
+          ${fmtT("09:25")}–${fmtT("10:10")}
+          ${c.showRoom ? " • каб. 305" : ""}
+          ${c.showTeacher && c.density === "detailed" ? " • Козлов Д.В." : ""}
+        </div>
+        ${c.showProgress ? `
+          <div class="wp-bar" style="background:${pal.muted}44;">
+            <div class="wp-bar-fill" style="background:${accent};"></div>
+          </div>
+        ` : ""}
+      </div>
+
+      ${c.showBreaks && c.density === "detailed" ? `
+        <div style="text-align:center; font-size:0.75em; color:${pal.muted}; margin:6px 0 2px;">☕ Перемена 15 мин</div>
+      ` : ""}
+
+      <div class="wp-card" style="background:${pal.card}; border-radius:${Math.max(8, radius - 4)}px; padding:${pad}; flex-direction:column; align-items:stretch;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>3. Физика</strong>
+          <span class="wp-badge" style="background:${pal.bg}; color:${accent};">ДАЛЕЕ</span>
+        </div>
+        <div style="font-size:0.82em; color:${pal.muted}; margin-top:3px;">
+          ${fmtT("10:25")}–${fmtT("11:10")}
+          ${c.showRoom ? " • каб. 412" : ""}
+          ${c.showTeacher && c.density === "detailed" ? " • Петрова О.И." : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function bindDesignEvents() {
+    document.getElementById("cfgTheme").addEventListener("change", e => {
+      state.config.theme = e.target.value;
+      document.getElementById("customPaletteBox").style.display = e.target.value === "custom" ? "block" : "none";
+      saveDraft();
+      renderWidgetPreview();
+    });
+    document.getElementById("cfgAccent").addEventListener("input", e => {
+      state.config.accentColor = e.target.value;
+      document.getElementById("cfgAccentHex").value = e.target.value;
+      saveDraft();
+      renderWidgetPreview();
+    });
+    document.getElementById("cfgAccentHex").addEventListener("input", e => {
+      if (/^#[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+        state.config.accentColor = e.target.value.trim();
+        document.getElementById("cfgAccent").value = state.config.accentColor;
+        saveDraft();
+        renderWidgetPreview();
+      }
+    });
+    [
+      ["cfgFontSize", "fontSize"],
+      ["cfgDensity", "density"],
+      ["cfgTimeFormat", "timeFormat"]
+    ].forEach(([id, key]) => {
+      document.getElementById(id).addEventListener("change", e => {
+        state.config[key] = e.target.value;
+        saveDraft();
+        renderWidgetPreview();
+      });
+    });
+    document.getElementById("cfgCorner").addEventListener("input", e => {
+      state.config.cornerRadius = Number(e.target.value);
+      document.getElementById("cfgCornerVal").textContent = e.target.value;
+      saveDraft();
+      renderWidgetPreview();
+    });
+    [
+      ["cfgShowRoom", "showRoom"],
+      ["cfgShowTeacher", "showTeacher"],
+      ["cfgShowProgress", "showProgress"],
+      ["cfgShowBreaks", "showBreaks"]
+    ].forEach(([id, key]) => {
+      document.getElementById(id).addEventListener("change", e => {
+        state.config[key] = e.target.checked;
+        saveDraft();
+        renderWidgetPreview();
+      });
+    });
+    [
+      ["cpBg", "bg"], ["cpCard", "card"], ["cpActiveCard", "activeCard"],
+      ["cpText", "text"], ["cpMuted", "muted"], ["cpBorder", "border"]
+    ].forEach(([id, key]) => {
+      document.getElementById(id).addEventListener("input", e => {
+        state.config.customPalette[key] = e.target.value;
+        saveDraft();
+        renderWidgetPreview();
+      });
+    });
+  }
+
+  // -------------------- ВКЛАДКА 5: СИНХРОНИЗАЦИЯ --------------------
+  function populateSyncInputs() {
+    document.getElementById("syncProvider").value = creds.syncProvider || "gist";
+    document.getElementById("gistId").value = creds.gistId || "";
+    document.getElementById("gistFile").value = creds.gistFile || "schedule.json";
+    document.getElementById("gistToken").value = creds.gistToken || "";
+    document.getElementById("jsonBinId").value = creds.jsonBinId || "";
+    document.getElementById("jsonBinKey").value = creds.jsonBinKey || "";
+    document.getElementById("aiProvider").value = creds.aiProvider || "gemini";
+    document.getElementById("aiModel").value = creds.aiModel || "gemini-3.8-flash";
+    document.getElementById("aiBaseUrl").value = creds.aiBaseUrl || "https://api.openai.com/v1/chat/completions";
+    document.getElementById("aiApiKey").value = creds.aiApiKey || "";
+    document.getElementById("aiSaveKey").checked = creds.aiSaveKey !== false;
+    document.getElementById("aiEndpointWrap").style.display = creds.aiProvider === "openai" ? "block" : "none";
+    toggleSyncProviderBoxes();
+    renderSyncSnippet();
+  }
+
+  function toggleSyncProviderBoxes() {
+    const p = document.getElementById("syncProvider").value;
+    document.getElementById("syncGistBox").style.display = p === "gist" ? "block" : "none";
+    document.getElementById("syncJsonBinBox").style.display = p === "jsonbin" ? "block" : "none";
+  }
+
+  function syncCredsFromSyncInputs() {
+    creds.syncProvider = document.getElementById("syncProvider").value;
+    creds.gistId = document.getElementById("gistId").value.trim();
+    creds.gistFile = document.getElementById("gistFile").value.trim() || "schedule.json";
+    creds.gistToken = document.getElementById("gistToken").value.trim();
+    creds.jsonBinId = document.getElementById("jsonBinId").value.trim();
+    creds.jsonBinKey = document.getElementById("jsonBinKey").value.trim();
+    saveCreds();
+  }
+
+  function renderSyncSnippet() {
+    const editorUrl = (location.protocol === "http:" || location.protocol === "https:") ? location.href : "";
+    const snippet = `const SYNC_CONFIG = {
+  sourceType: "${creds.syncProvider === "jsonbin" ? "jsonbin" : "gist"}",
+  gistId: "${creds.gistId || ""}",
+  gistFile: "${creds.gistFile || "schedule.json"}",
+  jsonBinId: "${creds.jsonBinId || ""}",
+  jsonBinKey: "",
+  customUrl: "",
+  editorUrl: "${editorUrl}",
+  refreshMinutes: 15
+};`;
+    document.getElementById("generatedSyncSnippet").value = snippet;
+  }
+
+  function refreshRawJsonView() {
+    document.getElementById("rawJsonBox").value = JSON.stringify(state, null, 2);
+  }
+
+  async function pushToGist(createNew) {
+    syncCredsFromSyncInputs();
+    if (!creds.gistToken) {
+      showToast("Введите GitHub Token (с правом gist)");
+      return;
+    }
+    const file = creds.gistFile || "schedule.json";
+    const body = {
+      description: "ScriptWidget Schedule JSON",
+      files: { [file]: { content: JSON.stringify(state, null, 2) } }
+    };
+    if (createNew) body.public = false;
+
+    const url = createNew
+      ? "https://api.github.com/gists"
+      : ("https://api.github.com/gists/" + encodeURIComponent(creds.gistId));
+
+    if (!createNew && !creds.gistId) {
+      return pushToGist(true);
+    }
+
+    const resp = await fetch(url, {
+      method: createNew ? "POST" : "PATCH",
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + creds.gistToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+    const json = await resp.json();
+    if (!resp.ok) {
+      throw new Error(json.message || ("GitHub HTTP " + resp.status));
+    }
+    creds.gistId = json.id;
+    document.getElementById("gistId").value = json.id;
+    saveCreds();
+    setSyncBadge("Синхронизировано с Gist", "ok");
+    showToast(createNew ? ("Создан Gist! ID: " + json.id) : "Успешно сохранено в GitHub Gist!");
+  }
+
+  async function pullFromGist() {
+    syncCredsFromSyncInputs();
+    if (!creds.gistId) throw new Error("Укажите Gist ID");
+    const headers = { "Accept": "application/vnd.github+json" };
+    if (creds.gistToken) headers["Authorization"] = "Bearer " + creds.gistToken;
+    const resp = await fetch("https://api.github.com/gists/" + encodeURIComponent(creds.gistId), { headers: headers });
+    const json = await resp.json();
+    if (!resp.ok) throw new Error(json.message || ("HTTP " + resp.status));
+    const f = json.files && (json.files[creds.gistFile] || Object.values(json.files)[0]);
+    if (!f || !f.content) throw new Error("Файл в Gist пуст");
+    state = sanitizeState(JSON.parse(f.content));
+    try { localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(state)); } catch (e) {}
+    renderAll();
+    setSyncBadge("Загружено из Gist", "ok");
+    showToast("Расписание загружено из Gist!");
+  }
+
+  async function pushToJsonBin(createNew) {
+    syncCredsFromSyncInputs();
+    if (!creds.jsonBinKey) throw new Error("Введите X-Master-Key для JSONBin");
+    const url = createNew
+      ? "https://api.jsonbin.io/v3/b"
+      : ("https://api.jsonbin.io/v3/b/" + encodeURIComponent(creds.jsonBinId));
+
+    if (!createNew && !creds.jsonBinId) {
+      return pushToJsonBin(true);
+    }
+
+    const resp = await fetch(url, {
+      method: createNew ? "POST" : "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Master-Key": creds.jsonBinKey,
+        "X-Bin-Name": "ScriptWidget Schedule",
+        "X-Bin-Private": "false"
+      },
+      body: JSON.stringify(state)
+    });
+    const json = await resp.json();
+    if (!resp.ok) throw new Error(json.message || ("JSONBin HTTP " + resp.status));
+    if (json.metadata && json.metadata.id) {
+      creds.jsonBinId = json.metadata.id;
+      document.getElementById("jsonBinId").value = creds.jsonBinId;
+      saveCreds();
+    }
+    setSyncBadge("Синхронизировано с JSONBin", "ok");
+    showToast("Сохранено в JSONBin!");
+  }
+
+  async function pullFromJsonBin() {
+    syncCredsFromSyncInputs();
+    if (!creds.jsonBinId) throw new Error("Укажите Bin ID");
+    const headers = {};
+    if (creds.jsonBinKey) headers["X-Master-Key"] = creds.jsonBinKey;
+    const resp = await fetch("https://api.jsonbin.io/v3/b/" + encodeURIComponent(creds.jsonBinId) + "/latest", { headers: headers });
+    const json = await resp.json();
+    if (!resp.ok) throw new Error(json.message || ("JSONBin HTTP " + resp.status));
+    state = sanitizeState(json.record || json);
+    try { localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(state)); } catch (e) {}
+    renderAll();
+    setSyncBadge("Загружено из JSONBin", "ok");
+    showToast("Загружено из JSONBin!");
+  }
+
+  document.getElementById("syncProvider").addEventListener("change", () => {
+    toggleSyncProviderBoxes();
+    syncCredsFromSyncInputs();
+  });
+  ["gistId", "gistFile", "gistToken", "jsonBinId", "jsonBinKey"].forEach(id => {
+    document.getElementById(id).addEventListener("change", syncCredsFromSyncInputs);
+  });
+
+  document.getElementById("btnGistPush").addEventListener("click", () => pushToGist(false).catch(e => showToast("Ошибка: " + e.message)));
+  document.getElementById("btnGistCreate").addEventListener("click", () => pushToGist(true).catch(e => showToast("Ошибка: " + e.message)));
+  document.getElementById("btnGistPull").addEventListener("click", () => pullFromGist().catch(e => showToast("Ошибка: " + e.message)));
+  document.getElementById("btnBinPush").addEventListener("click", () => pushToJsonBin(false).catch(e => showToast("Ошибка: " + e.message)));
+  document.getElementById("btnBinCreate").addEventListener("click", () => pushToJsonBin(true).catch(e => showToast("Ошибка: " + e.message)));
+  document.getElementById("btnBinPull").addEventListener("click", () => pullFromJsonBin().catch(e => showToast("Ошибка: " + e.message)));
+
+  async function copyText(txt, okMsg) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(txt);
+        showToast(okMsg);
+        return;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (ok) {
+        showToast(okMsg);
+        return;
+      }
+    } catch (e) {}
+    showToast("Не удалось скопировать автоматически — выделите текст вручную");
+  }
+
+  document.getElementById("btnCopySyncSnippet").addEventListener("click", () => {
+    copyText(document.getElementById("generatedSyncSnippet").value, "SYNC_CONFIG скопирован!");
+  });
+  document.getElementById("btnCopyFullJson").addEventListener("click", () => {
+    copyText(JSON.stringify(state, null, 2), "JSON расписания скопирован!");
+  });
+  document.getElementById("btnQuickCopyJson").addEventListener("click", () => {
+    copyText(JSON.stringify(state, null, 2), "JSON скопирован в буфер обмена!");
+  });
+  document.getElementById("btnQuickCloudSave").addEventListener("click", async () => {
+    try {
+      if (creds.syncProvider === "jsonbin") {
+        await pushToJsonBin(false);
+      } else {
+        await pushToGist(false);
+      }
+    } catch (e) {
+      showToast("Перейдите во вкладку «Синхронизация» для настройки: " + e.message);
+      document.querySelector('.tab-btn[data-tab="sync"]').click();
+    }
+  });
+
+  document.getElementById("btnDownloadJson").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "schedule.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById("btnImportRawJson").addEventListener("click", () => {
+    try {
+      const parsed = JSON.parse(document.getElementById("rawJsonBox").value);
+      state = sanitizeState(parsed);
+      saveDraft();
+      renderAll();
+      showToast("JSON успешно загружен в редактор!");
+    } catch (e) {
+      showToast("Ошибка синтаксиса JSON: " + e.message);
+    }
+  });
+
+  document.getElementById("btnResetDemo").addEventListener("click", () => {
+    state = clone(DEFAULT_DATA);
+    saveDraft();
+    renderAll();
+    showToast("Сброшено к демо-шаблону");
+  });
+
+  function renderAll() {
+    renderWeekPanel();
+    renderOverridePanel();
+    populateDesignInputs();
+    renderWidgetPreview();
+    populateSyncInputs();
+    refreshRawJsonView();
+  }
+
+  bindDesignEvents();
+  renderAll();
+})();
+</script>
+</body>
+</html>
